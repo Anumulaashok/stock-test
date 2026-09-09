@@ -141,6 +141,73 @@ def _default_training_universe() -> list[str]:
     return sorted({t for tickers in SECTOR_UNIVERSE.values() for t in tickers})
 
 
+async def _run_strategy_backtest(
+    *,
+    ticker: str | None,
+    horizon: MlHorizon,
+    universe: bool,
+    model_name: str,
+    rebalance_band: float,
+    entry_threshold: float,
+    capital: float,
+) -> None:
+    """Wave 9. Converts walk-forward out-of-sample predictions into a
+    simulated equity curve net of Indian delivery costs, compares it to
+    buy-and-hold the ticker and buy-and-hold NIFTY 50, appends the run to
+    the tuning ledger, and writes the Markdown verdict under `docs/`."""
+    from app.forecasting.ml.data import MlPriceHistoryService
+    from app.forecasting.ml.strategy.costs import IndianEquityCostModel
+    from app.forecasting.ml.strategy.report import append_ledger, write_report
+    from app.forecasting.ml.strategy.rules import BinaryThresholdRule
+    from app.forecasting.ml.strategy.runner import build_result, generate_signals
+    from app.forecasting.ml.strategy.simulator import SimulationConfig
+
+    tickers = _default_training_universe() if universe or not ticker else [ticker]
+    scope = f"universe ({len(tickers)} tickers)" if len(tickers) > 1 else tickers[0]
+    print(f"Strategy backtest — scope: {scope}, horizon: {horizon.value}, model: {model_name}")
+
+    price_service = MlPriceHistoryService()
+    signal_set = []
+    skipped: dict[str, str] = {}
+    for tkr in tickers:
+        signals = await generate_signals(tkr, horizon, model_name=model_name, price_service=price_service)
+        if signals.is_usable:
+            signal_set.append(signals)
+            print(f"  {tkr}: {len(signals.signals)} out-of-sample signals across {len(set(signals.fold_of_date.values()))} folds")
+        else:
+            skipped[tkr] = signals.warning or "no signals"
+            print(f"  {tkr}: skipped — {skipped[tkr]}")
+
+    if not signal_set:
+        print("No ticker produced usable signals; nothing to simulate.")
+        return
+
+    nifty = await price_service.get_benchmark_history(period="5y")
+    result = build_result(
+        scope=scope,
+        horizon=horizon,
+        model_name=model_name,
+        signal_set=signal_set,
+        tickers_skipped=skipped,
+        nifty_prices=nifty.frame,
+        rule=BinaryThresholdRule(entry_threshold=entry_threshold),
+        sim_config=SimulationConfig(starting_capital=capital, rebalance_band=rebalance_band),
+        cost_model=IndianEquityCostModel(),
+        risk_free_rate=0.0526,
+    )
+
+    n_configs = append_ledger(result)
+    result.n_configs_evaluated = n_configs
+    path = write_report(result, n_configs=n_configs)
+
+    print(f"\nStrategy net Sharpe: {result.strategy.sharpe} | "
+          f"B&H ticker: {result.benchmark_ticker.sharpe} | B&H NIFTY: {result.benchmark_nifty.sharpe}")
+    print(f"Cost drag: {result.strategy.cost_drag_fraction} of gross profit "
+          f"(₹{result.strategy.total_cost_rupees:,.0f} total)")
+    print(f"Configuration #{n_configs} evaluated against this dataset.")
+    print(f"Report written to {path}")
+
+
 async def _run_evaluation() -> None:
     from app.core.config import get_settings
     from app.db.base import get_session_factory, init_engine
@@ -169,6 +236,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Multi-horizon ML forecast training/backtesting")
     parser.add_argument("--train", action="store_true", help="Run the offline training job and write artifacts")
     parser.add_argument("--evaluate", action="store_true", help="Evaluate due predictions against actual outcomes")
+    parser.add_argument("--strategy", action="store_true", help="Wave 9: simulate acting on the forecasts, net of costs")
+    parser.add_argument("--universe", action="store_true", help="With --strategy: run the whole sector universe, pooled")
+    parser.add_argument("--model", type=str, default="gradient_boosting_quantile", help="Model for --strategy signals")
+    parser.add_argument("--rebalance-band", type=float, default=0.10, help="With --strategy: weight delta that triggers a trade")
+    parser.add_argument("--entry-threshold", type=float, default=0.0, help="With --strategy: predicted return above which to go long")
+    parser.add_argument("--capital", type=float, default=1_000_000.0, help="With --strategy: starting capital in rupees")
     parser.add_argument("--tickers", type=str, default=None, help="Comma-separated tickers for --train (default: sector universe)")
     parser.add_argument("--ticker", type=str, default=None, help="Single ticker to backtest")
     parser.add_argument("--horizon", type=str, default="14D", choices=[h.value for h in MlHorizon] + ["14d", "1m", "3m", "1y"])
@@ -181,6 +254,21 @@ def main() -> None:
 
     if args.evaluate:
         asyncio.run(_run_evaluation())
+        return
+
+    if args.strategy:
+        horizon = MlHorizon(args.horizon.upper())
+        asyncio.run(
+            _run_strategy_backtest(
+                ticker=args.ticker,
+                horizon=horizon,
+                universe=args.universe,
+                model_name=args.model,
+                rebalance_band=args.rebalance_band,
+                entry_threshold=args.entry_threshold,
+                capital=args.capital,
+            )
+        )
         return
 
     if args.ticker:

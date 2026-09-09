@@ -116,6 +116,21 @@ class Settings(BaseSettings):
     # connections at once.
     research_auto_refresh_max_concurrency: int = Field(default=2)
 
+    # Nightly universe re-analysis — guarantees a snapshot for every
+    # ticker in SECTOR_UNIVERSE once per day regardless of whether a
+    # user opened it, so score history becomes a function of time, not
+    # usage (unblocks standing decision D2). See
+    # app/scheduler/universe_refresh.py. Same test-safety flag rationale
+    # as research_auto_refresh_enabled above. Runs after market close +
+    # provider settle; default 18:30 IST.
+    universe_refresh_enabled: bool = Field(default=True)
+    universe_refresh_hour: int = Field(default=18)
+    universe_refresh_minute: int = Field(default=30)
+    # A universe pass reuses today's already-completed run per ticker
+    # (force_refresh=False), so a crashed/quota-stopped pass resumes
+    # from where it left off on the next trigger rather than from zero.
+    universe_refresh_max_concurrency: int = Field(default=2)
+
     # Market data provider SELECTION only — mirrors financial_data_provider's
     # policy. "fmp"/"indianapi" reuse the same connection settings above
     # (same vendor/account) but this is a fully separate abstraction

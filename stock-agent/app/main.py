@@ -14,6 +14,7 @@ from app.api.ml_forecast import router as ml_forecast_router
 from app.api.portfolio import router as portfolio_router
 from app.api.qa import router as qa_router
 from app.api.research import router as research_router
+from app.api.screener import router as screener_router
 from app.api.search import router as search_router
 from app.api.sectors import router as sectors_router
 from app.core.config import get_settings
@@ -48,5 +49,6 @@ app.include_router(ml_forecast_router)
 app.include_router(portfolio_router)
 app.include_router(qa_router)
 app.include_router(research_router)
+app.include_router(screener_router)
 app.include_router(search_router)
 app.include_router(sectors_router)

@@ -12,3 +12,5 @@ var/
 *.db
 *.sqlite
 *.sqlite3
+.venv-tradingagents/
+.tradingagents/

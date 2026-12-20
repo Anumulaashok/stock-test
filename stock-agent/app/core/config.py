@@ -109,6 +109,11 @@ class Settings(BaseSettings):
     # this flag (never in production unless explicitly disabled) so a
     # test run never accidentally schedules a live job.
     research_auto_refresh_enabled: bool = Field(default=True)
+    # News, buy-timing and data agents (app/newsdesk, app/signals, app/datascout).
+    # The reader defaults to a local Ollama model, which is free and keeps news on this machine.
+    agents_enabled: bool = Field(default=True)
+    newsdesk_llm_base_url: str | None = Field(default="http://127.0.0.1:11434/v1")
+    newsdesk_llm_model: str = Field(default="qwen3:4b-instruct")
     # Bounds how many tickers refresh concurrently -- each refresh is a
     # full research run (provider calls + up to a ~2 minute LLM call),
     # so unbounded concurrency across potentially many tickers would

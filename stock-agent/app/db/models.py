@@ -606,3 +606,51 @@ class ImpactSignalRow(Base):
     path: Mapped[str] = mapped_column(String(500), nullable=False)
     lag_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, nullable=False)
+
+
+class SignalCallRow(Base):
+    """One buy (or sell) call with the exact exit plan it was judged by:
+    target, stop and time limit, set when the call was made. The outcome
+    columns fill in later; nothing about the plan changes after the fact."""
+
+    __tablename__ = "signal_calls"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
+    symbol: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
+    action: Mapped[str] = mapped_column(String(8), nullable=False)  # BUY | SELL
+    source: Mapped[str] = mapped_column(String(32), index=True, nullable=False)  # news-direct | news-knock-on | holding-alert
+    reason: Mapped[str] = mapped_column(String(600), nullable=False)
+    news_id: Mapped[str | None] = mapped_column(String(64), ForeignKey("news_items.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, nullable=False)
+    news_published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    entry_price: Mapped[Decimal] = mapped_column(Numeric(20, 6), nullable=False)
+    price_at_news: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
+    target_pct: Mapped[Decimal] = mapped_column(Numeric(8, 5), nullable=False)
+    stop_pct: Mapped[Decimal] = mapped_column(Numeric(8, 5), nullable=False)
+    max_sessions: Mapped[int] = mapped_column(Integer, nullable=False)
+    range_low: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
+    range_high: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
+    range_calibrated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    confidence: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
+    status: Mapped[str] = mapped_column(String(8), index=True, nullable=False, default="open")  # open | target | stop | time
+    closed_at: Mapped[date_type | None] = mapped_column(Date, nullable=True)
+    sessions_held: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    exit_return: Mapped[Decimal | None] = mapped_column(Numeric(10, 6), nullable=True)
+    excess_return: Mapped[Decimal | None] = mapped_column(Numeric(10, 6), nullable=True)  # versus NIFTY over the same sessions
+    close_at_horizon: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
+
+
+class PaperTradeRow(Base):
+    """A practice trade at a real price. No money moves."""
+
+    __tablename__ = "paper_trades"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    symbol: Mapped[str] = mapped_column(String(32), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    buy_price: Mapped[Decimal] = mapped_column(Numeric(20, 6), nullable=False)
+    bought_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    sell_price: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
+    sold_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    call_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("signal_calls.id", ondelete="SET NULL"), nullable=True)

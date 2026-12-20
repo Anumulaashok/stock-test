@@ -1,0 +1,130 @@
+"""The news agent's loop: keep the followed stocks current, read every
+free feed, turn each new item into the stocks it should move and why,
+and warn about holdings that bad news reaches."""
+
+import logging
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.datascout.catalog import SourceKind
+from app.datascout.service import DataScoutService, SourceUnavailableError
+from app.db.models import HoldingRow, ImpactSignalRow, NewsItemRow, PortfolioRow, UniverseStockRow
+from app.newsdesk.feeds import FeedItem, filing_symbol, parse_feed
+from app.newsdesk.graph import members, propagate
+from app.newsdesk.rules import company_polarity, driver_moves
+from app.newsdesk.universe import Mentions, Stock, parse_index_csv
+
+logger = logging.getLogger(__name__)
+
+DIRECT_STRENGTH = {SourceKind.FILINGS.value: 0.8, SourceKind.NEWS.value: 0.6}
+# feeds keep old items; anything older than this is history, not news
+MAX_AGE = timedelta(days=3)
+
+
+@dataclass(frozen=True)
+class Impact:
+    symbol: str
+    direction: int
+    strength: float
+    hops: int
+    lag_days: int
+    path: str
+
+
+def impacts_for(item: FeedItem, kind: str, stocks: list[Stock], mentions: Mentions) -> list[Impact]:
+    """Stocks an item should move: those it names, judged by the wording,
+    and those its driver moves reach through the impact graph. A stock
+    named directly keeps its direct reading over any knock-on one."""
+    text = f"{item.title}. {item.summary}"
+    industries = {s.symbol: s.industry for s in stocks}
+    found: dict[str, Impact] = {}
+    named = mentions.find(text)
+    sym = filing_symbol(item.link) if kind == SourceKind.FILINGS.value else None
+    if sym and sym in industries:
+        named.add(sym)
+    polarity = company_polarity(text)
+    if polarity:
+        for s in named:
+            found[s] = Impact(s, polarity, DIRECT_STRENGTH.get(kind, 0.6), 0, 0, f"named in the news: {item.title[:200]}")
+    for move in driver_moves(text):
+        for effect in propagate(move.driver, move.direction):
+            for s in members(effect.node, industries):
+                if s in found and found[s].hops == 0:
+                    continue
+                if s not in found or found[s].strength < effect.strength:
+                    found[s] = Impact(s, effect.sign, round(effect.strength, 4), effect.hops, effect.lag_days, " -> ".join(effect.path)[:500])
+    return list(found.values())
+
+
+class NewsDeskService:
+    def __init__(self, scout: DataScoutService | None = None, now=lambda: datetime.now(timezone.utc)) -> None:
+        self._scout = scout or DataScoutService()
+        self._now = now
+
+    async def refresh_universe(self, db: AsyncSession) -> int:
+        fetched = await self._scout.fetch_kind(db, SourceKind.UNIVERSE)
+        count = 0
+        for f in fetched:
+            for s in parse_index_csv(f.body, f.source.id.removeprefix("nse-")):
+                row = await db.get(UniverseStockRow, s.symbol)
+                if row is None:
+                    db.add(UniverseStockRow(symbol=s.symbol, name=s.name, industry=s.industry, isin=s.isin, index_name=s.index_name))
+                else:
+                    row.name, row.industry, row.isin, row.updated_at = s.name, s.industry, s.isin, self._now()
+                count += 1
+        await db.commit()
+        return count
+
+    async def _stocks(self, db: AsyncSession) -> list[Stock]:
+        rows = (await db.scalars(select(UniverseStockRow))).all()
+        return [Stock(r.symbol, r.name, r.industry, r.isin, r.index_name) for r in rows]
+
+    async def poll(self, db: AsyncSession) -> dict[str, int]:
+        """Reads filings and news once. Returns counts for the log."""
+        stocks = await self._stocks(db)
+        if not stocks:
+            await self.refresh_universe(db)
+            stocks = await self._stocks(db)
+        mentions = Mentions(stocks)
+        now = self._now()
+        new_items = signals = 0
+        for kind in (SourceKind.FILINGS, SourceKind.NEWS):
+            try:
+                fetched = await self._scout.fetch_kind(db, kind)
+            except SourceUnavailableError:
+                logger.warning("newsdesk_no_source kind=%s", kind.value)
+                continue
+            for f in fetched:
+                for item in parse_feed(f.body):
+                    if item.published_at and now - item.published_at > MAX_AGE:
+                        continue
+                    if await db.get(NewsItemRow, item.id) is not None:
+                        continue
+                    db.add(NewsItemRow(id=item.id, source_id=f.source.id, kind=kind.value, title=item.title, summary=item.summary or None,
+                                       link=item.link, published_at=item.published_at, fetched_at=now, analysed_at=now, analysed_by="rules"))
+                    new_items += 1
+                    for imp in impacts_for(item, kind.value, stocks, mentions):
+                        db.add(ImpactSignalRow(news_id=item.id, symbol=imp.symbol, direction=imp.direction, strength=Decimal(str(imp.strength)),
+                                               hops=imp.hops, path=imp.path, lag_days=imp.lag_days, detected_at=now))
+                        signals += 1
+        await db.commit()
+        logger.info("newsdesk_poll new_items=%d signals=%d", new_items, signals)
+        return {"new_items": new_items, "signals": signals}
+
+    async def recent(self, db: AsyncSession, *, hours: int = 24, direction: int | None = None, limit: int = 100) -> list[tuple[ImpactSignalRow, NewsItemRow]]:
+        since = self._now() - timedelta(hours=hours)
+        q = (select(ImpactSignalRow, NewsItemRow).join(NewsItemRow, NewsItemRow.id == ImpactSignalRow.news_id)
+             .where(ImpactSignalRow.detected_at >= since).order_by(ImpactSignalRow.strength.desc(), ImpactSignalRow.detected_at.desc()).limit(limit))
+        if direction is not None:
+            q = q.where(ImpactSignalRow.direction == direction)
+        return [(s, n) for s, n in (await db.execute(q)).all()]
+
+    async def holding_warnings(self, db: AsyncSession, user_id: str, *, hours: int = 72) -> list[tuple[ImpactSignalRow, NewsItemRow]]:
+        """News pointing down at something this user holds."""
+        held = set((await db.scalars(select(HoldingRow.ticker).join(PortfolioRow, PortfolioRow.id == HoldingRow.portfolio_id).where(PortfolioRow.user_id == user_id))).all())
+        held = {t.upper().removesuffix(".NS") for t in held}
+        return [(s, n) for s, n in await self.recent(db, hours=hours, direction=-1, limit=500) if s.symbol in held]

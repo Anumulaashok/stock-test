@@ -542,3 +542,66 @@ class NewsEventRow(Base):
     novelty_score: Mapped[Decimal] = mapped_column(Numeric(6, 4), nullable=False)
     market_timing: Mapped[str] = mapped_column(String(16), nullable=False)
     ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class SourceHealthRow(Base):
+    """Last probe of one free data source (`app.datascout.catalog`)."""
+
+    __tablename__ = "source_health"
+
+    source_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_ok_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    consecutive_failures: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_error: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+
+class UniverseStockRow(Base):
+    """A stock the agents follow, from NSE's published index lists."""
+
+    __tablename__ = "universe_stocks"
+
+    symbol: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    industry: Mapped[str] = mapped_column(String(128), nullable=False)
+    isin: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    index_name: Mapped[str] = mapped_column(String(32), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class NewsItemRow(Base):
+    """One headline or filing as received. `fetched_at - published_at` is
+    how late the agent saw it, the first half of its speed."""
+
+    __tablename__ = "news_items"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # sha1 of the link
+    source_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    title: Mapped[str] = mapped_column(String(500), nullable=False)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    link: Mapped[str] = mapped_column(String(1000), nullable=False)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True, nullable=True)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, nullable=False)
+    analysed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    analysed_by: Mapped[str | None] = mapped_column(String(32), nullable=True)  # rules | llm
+
+
+class ImpactSignalRow(Base):
+    """A stock a news item should move, directly or through the impact
+    graph, with the path that explains why."""
+
+    __tablename__ = "impact_signals"
+    __table_args__ = (UniqueConstraint("news_id", "symbol", name="uq_impact_news_symbol"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
+    news_id: Mapped[str] = mapped_column(String(64), ForeignKey("news_items.id", ondelete="CASCADE"), index=True, nullable=False)
+    symbol: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
+    direction: Mapped[int] = mapped_column(Integer, nullable=False)  # +1 up, -1 down
+    strength: Mapped[Decimal] = mapped_column(Numeric(6, 4), nullable=False)  # 0..1
+    hops: Mapped[int] = mapped_column(Integer, nullable=False)  # 0 = named in the news
+    path: Mapped[str] = mapped_column(String(500), nullable=False)
+    lag_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, nullable=False)

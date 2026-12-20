@@ -122,6 +122,9 @@ class NewsDeskService:
                 for item in parse_feed(f.body):
                     if item.published_at and now - item.published_at > MAX_AGE:
                         continue
+                    if item.published_at and item.published_at > now + timedelta(minutes=5):
+                        # a feed stamping local time as UTC puts items in the future; its clock cannot be trusted
+                        item = FeedItem(item.id, item.title, item.summary, item.link, None)
                     if await db.get(NewsItemRow, item.id) is not None:
                         continue
                     reading = None

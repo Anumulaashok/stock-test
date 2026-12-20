@@ -88,7 +88,7 @@ EDGES: dict[str, tuple[Edge, ...]] = {
         Edge("paints", -1, 0.6, 30, "crude-based solvents and resins are a big input cost"),
         Edge("tyres", -1, 0.6, 30, "synthetic rubber and carbon black come from crude"),
         Edge("aviation", -1, 0.7, 0, "jet fuel is the largest cost"),
-        Edge("chemicals", -1, 0.4, 30, "petrochemical feedstock costs rise"),
+        Edge("chemicals", -1, 0.25, 30, "petrochemical feedstock costs rise, for some chemical makers more than others"),
         Edge("freight_costs", +1, 0.7, 7, "diesel is most of a truck's running cost"),
         Edge("usd_inr", +1, 0.4, 7, "India imports most of its oil, so a costlier bill weakens the rupee"),
     ),

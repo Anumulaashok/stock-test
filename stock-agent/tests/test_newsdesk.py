@@ -140,3 +140,8 @@ def test_headlines_name_companies_by_their_usual_short_names():
     m = Mentions(STOCKS + [Stock("SUNPHARMA", "Sun Pharmaceutical Industries Ltd.", "Healthcare", None, "nifty100")])
     assert m.find("Sun Pharma gets USFDA warning") == {"SUNPHARMA"}
     assert m.find("Sun shines on markets") == set()
+
+
+def test_publish_times_are_stored_in_utc():
+    [it] = parse_feed(b"<rss><channel><item><title>t</title><link>l</link><pubDate>Sun, 20 Dec 2026 09:38:57 +0530</pubDate></item></channel></rss>")
+    assert it.published_at.utcoffset().total_seconds() == 0

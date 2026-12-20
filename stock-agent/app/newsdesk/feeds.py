@@ -37,7 +37,8 @@ def _when(text: str | None) -> datetime | None:
             dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
         except ValueError:
             return None
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    # stored as UTC: SQLite keeps wall time and drops the zone
+    return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
 
 
 _NSE_FILING = re.compile(r"/corporate/([A-Z0-9&-]+)_\d")

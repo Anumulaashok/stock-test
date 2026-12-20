@@ -5,8 +5,8 @@ conservative: an unclear item gives no signal rather than a guess."""
 import re
 from dataclasses import dataclass
 
-_UP = r"(rise|rises|rising|rose|jump|jumps|jumped|surge|surges|surged|soar|soars|soared|spike|spikes|climb|climbs|hike|hikes|hiked|higher|rally|rallies|gain|gains|up\b|increase|increases|record high|strengthen|strengthens)"
-_DOWN = r"(fall|falls|fell|drop|drops|dropped|slump|slumps|plunge|plunges|slide|slides|decline|declines|cut|cuts|lower|eases|eased|ease|tumble|tumbles|down\b|weakens|weaken|decrease|decreases)"
+_UP = r"(rise|rises|rising|rose|jump|jumps|jumped|surge|surges|surged|soar|soars|soared|spike|spikes|climb|climbs|hike|hikes|hiked|higher|rally|rallies|gain|gains|up\b|increase|increases|record high|strengthen|strengthens|\bhigh\b|\bpeak\b)"
+_DOWN = r"(fall|falls|fell|drop|drops|dropped|slump|slumps|plunge|plunges|slide|slides|decline|declines|cut|cuts|lower|eases|eased|ease|tumble|tumbles|down\b|weakens|weaken|decrease|decreases|\blow\b)"
 
 # driver -> words that name it; the direction comes from the movement word near it
 _DRIVER_WORDS = {

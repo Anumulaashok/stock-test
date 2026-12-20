@@ -86,5 +86,57 @@ def test_a_headline_becomes_named_and_knock_on_impacts_with_reasons():
     assert got["INDIGO"].direction == -1
     assert got["HINDUNILVR"].hops == 2 and "freight" in got["HINDUNILVR"].path
     filing = impacts_for(item("Zen Technologies Limited", "Zen Technologies bags order worth Rs 300 crore", "https://nsearchives.nseindia.in/corporate/ZENTEC_2012_x.pdf"), SourceKind.FILINGS.value, STOCKS, m)
-    assert [(i.symbol, i.direction, i.hops, i.strength) for i in filing] == [("ZENTEC", 1, 0, 0.8)]
+    assert [(i.symbol, i.direction, i.hops, i.strength) for i in filing] == [("ZENTEC", 1, 0, 0.6)]
     assert impacts_for(item("Markets close flat in quiet trade"), "news", STOCKS, m) == []
+
+
+class FakeLLM:
+    def __init__(self, reply):
+        self.reply, self.prompts = reply, []
+
+    async def generate(self, prompt, system_prompt=None, **kw):
+        self.prompts.append(prompt)
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        return self.reply
+
+
+async def _read(reply, text="x"):
+    from app.newsdesk.reader import NewsReader
+    return await NewsReader(FakeLLM(reply)).read(text, Mentions(STOCKS))
+
+
+@pytest.mark.asyncio
+async def test_reader_keeps_only_real_stocks_and_known_drivers():
+    r = await _read('<think></think>{"stale": false, "companies": [{"name": "Zen Technologies", "effect": "up"}, {"name": "Imaginary Corp", "effect": "up"}], '
+                    '"drivers": [{"driver": "crude_oil", "direction": "up"}, {"driver": "moon_phase", "direction": "up"}], "confidence": 0.9}')
+    assert r.named == {"ZENTEC": 1}
+    assert [(d.driver, d.direction) for d in r.drivers] == [("crude_oil", 1)]
+    assert r.confidence == 0.9
+
+
+@pytest.mark.asyncio
+async def test_reader_returns_none_on_a_broken_reply_so_rules_take_over():
+    from app.llm.base import LLMProviderError
+    assert await _read("sorry, I cannot") is None
+    assert await _read(LLMProviderError("down")) is None
+
+
+def test_a_stale_reading_moves_nothing_and_a_model_reading_overrides_wrong_rules():
+    from app.newsdesk.reader import Reading
+    from app.newsdesk.rules import DriverMove
+    m = Mentions(STOCKS)
+    wrap = item("Sensex drops 374 points amid rising crude oil prices")
+    assert impacts_for(wrap, "news", STOCKS, m) != []
+    assert impacts_for(wrap, "news", STOCKS, m, Reading(True, {}, [], 0.9)) == []
+    vedanta = item("Vedanta Aluminium shares down 33% in 2026")
+    got = impacts_for(vedanta, "news", STOCKS, m, Reading(False, {}, [], 0.9))
+    assert got == []
+    crude = impacts_for(item("anything"), "news", STOCKS, m, Reading(False, {}, [DriverMove("crude_oil", 1)], 0.9))
+    assert {i.symbol for i in crude} >= {"ONGC", "BPCL"}
+
+
+def test_headlines_name_companies_by_their_usual_short_names():
+    m = Mentions(STOCKS + [Stock("SUNPHARMA", "Sun Pharmaceutical Industries Ltd.", "Healthcare", None, "nifty100")])
+    assert m.find("Sun Pharma gets USFDA warning") == {"SUNPHARMA"}
+    assert m.find("Sun shines on markets") == set()

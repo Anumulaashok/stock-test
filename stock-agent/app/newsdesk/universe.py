@@ -35,6 +35,21 @@ def short_name(name: str) -> str:
     return re.sub(r"\s+", " ", _SUFFIX.sub(" ", name.replace("&", " and "))).strip(" .,").lower()
 
 
+_SHORTER = {"pharmaceuticals": "pharma", "pharmaceutical": "pharma", "technologies": "tech", "laboratories": "labs", "industries": ""}
+
+
+def aliases(short: str) -> set[str]:
+    """How headlines shorten a name: "sun pharmaceutical industries" is
+    "sun pharma"; "dr. reddy's laboratories" is "dr. reddy's labs". A
+    shortened form must keep at least two words to stay specific."""
+    words = [_SHORTER.get(w, w) for w in short.split()]
+    words = [w for w in words if w]
+    out = set()
+    if len(words) >= 2 and words != short.split():
+        out.add(" ".join(words))
+    return out
+
+
 class Mentions:
     """Finds which followed stocks a text names: by full short name
     ("tata consultancy services"), or by symbol written in capitals
@@ -47,8 +62,12 @@ class Mentions:
             words = short.split()
             if len(words) >= 2 or (len(words) == 1 and len(words[0]) >= 5 and words[0] not in _AMBIGUOUS):
                 self._patterns.append((re.compile(rf"\b{re.escape(short)}\b", re.I), s.symbol))
+            for alias in aliases(short):
+                self._patterns.append((re.compile(rf"\b{re.escape(alias)}\b", re.I), s.symbol))
             if len(s.symbol) >= 3 and s.symbol.isalpha():
-                self._patterns.append((re.compile(rf"\b{re.escape(s.symbol)}\b"), s.symbol))
+                # long symbols are usually the brand ("IndiGo"), so any case counts
+                flags = re.I if len(s.symbol) >= 5 and s.symbol.lower() not in _AMBIGUOUS else 0
+                self._patterns.append((re.compile(rf"\b{re.escape(s.symbol)}\b", flags), s.symbol))
 
     def find(self, text: str) -> set[str]:
         return {symbol for pattern, symbol in self._patterns if pattern.search(text)}

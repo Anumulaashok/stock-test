@@ -587,6 +587,7 @@ class NewsItemRow(Base):
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, nullable=False)
     analysed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     analysed_by: Mapped[str | None] = mapped_column(String(32), nullable=True)  # rules | llm
+    stale: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)  # reports a move that already happened
 
 
 class ImpactSignalRow(Base):

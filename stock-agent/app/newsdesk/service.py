@@ -3,6 +3,7 @@ free feed, turn each new item into the stocks it should move and why,
 and warn about holdings that bad news reaches."""
 
 import logging
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -15,11 +16,13 @@ from app.datascout.service import DataScoutService, SourceUnavailableError
 from app.db.models import HoldingRow, ImpactSignalRow, NewsItemRow, PortfolioRow, UniverseStockRow
 from app.newsdesk.feeds import FeedItem, filing_symbol, parse_feed
 from app.newsdesk.graph import members, propagate
-from app.newsdesk.rules import company_polarity, driver_moves
+from app.newsdesk.reader import NewsReader, Reading, combine
+from app.newsdesk.rules import _DRIVER_WORDS, company_polarity, driver_moves
 from app.newsdesk.universe import Mentions, Stock, parse_index_csv
 
 logger = logging.getLogger(__name__)
 
+_DRIVER_HINT = "|".join(_DRIVER_WORDS.values()) + "|rupee"
 DIRECT_STRENGTH = {SourceKind.FILINGS.value: 0.8, SourceKind.NEWS.value: 0.6}
 # feeds keep old items; anything older than this is history, not news
 MAX_AGE = timedelta(days=3)
@@ -35,22 +38,36 @@ class Impact:
     path: str
 
 
-def impacts_for(item: FeedItem, kind: str, stocks: list[Stock], mentions: Mentions) -> list[Impact]:
-    """Stocks an item should move: those it names, judged by the wording,
-    and those its driver moves reach through the impact graph. A stock
-    named directly keeps its direct reading over any knock-on one."""
+def rules_reading(item: FeedItem, kind: str, stocks: list[Stock], mentions: Mentions) -> Reading:
+    """The model-free reading: named stocks take the wording's polarity."""
     text = f"{item.title}. {item.summary}"
-    industries = {s.symbol: s.industry for s in stocks}
-    found: dict[str, Impact] = {}
     named = mentions.find(text)
     sym = filing_symbol(item.link) if kind == SourceKind.FILINGS.value else None
-    if sym and sym in industries:
+    if sym and sym in {s.symbol for s in stocks}:
         named.add(sym)
     polarity = company_polarity(text)
-    if polarity:
-        for s in named:
-            found[s] = Impact(s, polarity, DIRECT_STRENGTH.get(kind, 0.6), 0, 0, f"named in the news: {item.title[:200]}")
-    for move in driver_moves(text):
+    return Reading(False, {s: polarity for s in named} if polarity else {}, driver_moves(text), 0.5)
+
+
+def worth_reading(item: FeedItem, kind: str, mentions: Mentions) -> bool:
+    """Only items that name a followed stock, move a driver word, or are
+    exchange filings go to the model; the rest cannot produce a signal."""
+    text = f"{item.title}. {item.summary}"
+    return kind == SourceKind.FILINGS.value or bool(mentions.find(text)) or bool(driver_moves(text)) or bool(re.search(_DRIVER_HINT, text, re.I))
+
+
+def impacts_for(item: FeedItem, kind: str, stocks: list[Stock], mentions: Mentions, reading: Reading | None = None) -> list[Impact]:
+    """Stocks an item should move: those it names, and those its driver
+    moves reach through the impact graph. A stock named directly keeps
+    its direct reading over any knock-on one. A stale item (a report of
+    a move that already happened) moves nothing."""
+    reading = reading or rules_reading(item, kind, stocks, mentions)
+    industries = {s.symbol: s.industry for s in stocks}
+    found: dict[str, Impact] = {}
+    for s, direction in reading.named.items():
+        if s in industries and direction:
+            found[s] = Impact(s, direction, round(DIRECT_STRENGTH.get(kind, 0.6) * (0.5 + reading.confidence / 2), 4), 0, 0, f"named in the news: {item.title[:200]}")
+    for move in reading.drivers:
         for effect in propagate(move.driver, move.direction):
             for s in members(effect.node, industries):
                 if s in found and found[s].hops == 0:
@@ -61,8 +78,9 @@ def impacts_for(item: FeedItem, kind: str, stocks: list[Stock], mentions: Mentio
 
 
 class NewsDeskService:
-    def __init__(self, scout: DataScoutService | None = None, now=lambda: datetime.now(timezone.utc)) -> None:
+    def __init__(self, scout: DataScoutService | None = None, reader: NewsReader | None = None, now=lambda: datetime.now(timezone.utc)) -> None:
         self._scout = scout or DataScoutService()
+        self._reader = reader
         self._now = now
 
     async def refresh_universe(self, db: AsyncSession) -> int:
@@ -104,10 +122,15 @@ class NewsDeskService:
                         continue
                     if await db.get(NewsItemRow, item.id) is not None:
                         continue
+                    reading = None
+                    if self._reader and worth_reading(item, kind.value, mentions):
+                        model = await self._reader.read(f"{item.title}. {item.summary}", mentions)
+                        reading = combine(model, rules_reading(item, kind.value, stocks, mentions)) if model else None
                     db.add(NewsItemRow(id=item.id, source_id=f.source.id, kind=kind.value, title=item.title, summary=item.summary or None,
-                                       link=item.link, published_at=item.published_at, fetched_at=now, analysed_at=now, analysed_by="rules"))
+                                       link=item.link, published_at=item.published_at, fetched_at=now, analysed_at=self._now(),
+                                       analysed_by="llm" if reading else "rules", stale=bool(reading and reading.stale)))
                     new_items += 1
-                    for imp in impacts_for(item, kind.value, stocks, mentions):
+                    for imp in impacts_for(item, kind.value, stocks, mentions, reading):
                         db.add(ImpactSignalRow(news_id=item.id, symbol=imp.symbol, direction=imp.direction, strength=Decimal(str(imp.strength)),
                                                hops=imp.hops, path=imp.path, lag_days=imp.lag_days, detected_at=now))
                         signals += 1

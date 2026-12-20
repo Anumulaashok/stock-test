@@ -25,14 +25,19 @@ class WalkForwardFold:
 
 
 def walk_forward_splits(
-    dates: pd.Series, *, n_folds: int = 5, min_train_fraction: float = 0.5
+    dates: pd.Series, *, n_folds: int = 5, min_train_fraction: float = 0.5, purge_sessions: int = 0
 ) -> list[WalkForwardFold]:
     """`dates` is a Series (any index) of the date associated with each
     row in the dataset being split -- for the pooled cross-ticker
     dataset this is the row's trading date, shared across tickers, so a
     fold's test window is the same calendar slice for every ticker
     (no ticker sees "future" data relative to another via a
-    ticker-specific split boundary)."""
+    ticker-specific split boundary).
+
+    `purge_sessions` must be the target horizon in trading sessions: a
+    training row dated `t` has a label built from the close at
+    `t + horizon`, so any row within `horizon` sessions of the test
+    window's start would train on prices from inside that window."""
     unique_dates = pd.Series(sorted(dates.unique()))
     n = len(unique_dates)
     if n < 20:
@@ -52,7 +57,11 @@ def walk_forward_splits(
             continue
         train_end = unique_dates.iloc[prev_boundary - 1] if prev_boundary > 0 else unique_dates.iloc[0]
         test_end = unique_dates.iloc[boundary]
-        train_mask = dates <= train_end
+        purged_idx = prev_boundary - 1 - purge_sessions
+        if purged_idx < 0:
+            prev_boundary = boundary
+            continue
+        train_mask = dates <= unique_dates.iloc[purged_idx]
         test_mask = (dates > train_end) & (dates <= test_end)
         if train_mask.sum() == 0 or test_mask.sum() == 0:
             prev_boundary = boundary

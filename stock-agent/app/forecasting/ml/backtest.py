@@ -87,7 +87,7 @@ async def _run_ticker_backtest(ticker: str, horizon: MlHorizon) -> None:
         print("in `python -m app.forecasting.ml.backtest --train` for the cross-ticker pooled model actually served.")
         return
 
-    folds = walk_forward_splits(usable["date"], n_folds=5)
+    folds = walk_forward_splits(usable["date"], n_folds=5, purge_sessions=HORIZON_TRADING_DAYS[horizon])
     if not folds:
         print("Not enough date range to build walk-forward folds.")
         return

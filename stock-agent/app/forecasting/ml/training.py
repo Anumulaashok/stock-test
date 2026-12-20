@@ -31,7 +31,7 @@ from app.forecasting.ml.features import (
     build_price_features,
     build_relative_strength_features,
 )
-from app.forecasting.ml.horizons import ALL_HORIZONS, MlHorizon
+from app.forecasting.ml.horizons import ALL_HORIZONS, HORIZON_TRADING_DAYS, MlHorizon
 from app.forecasting.ml.models.baseline import HistoricalMeanModel, NaiveReturnModel
 from app.forecasting.ml.models.timeseries import AutoRegReturnModel
 from app.forecasting.ml.models.tree_models import GradientBoostingQuantileModel, RandomForestReturnModel
@@ -131,7 +131,7 @@ def train_all_horizons(pooled: pd.DataFrame) -> dict[MlHorizon, HorizonTrainingR
         y_all = usable[target_col]
         dates = usable["date"]
 
-        folds = walk_forward_splits(dates, n_folds=5)
+        folds = walk_forward_splits(dates, n_folds=5, purge_sessions=HORIZON_TRADING_DAYS[horizon])
         mae_by_model: dict[str, list[float]] = {name: [] for name in MODEL_FACTORIES}
         performance: dict[str, dict[str, float | int | None]] = {}
 

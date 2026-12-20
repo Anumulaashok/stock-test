@@ -66,3 +66,21 @@ def test_interval_coverage_reflects_fraction_within_bounds():
     p90 = np.array([0.10, 0.10, 0.10])
     metrics = evaluate_predictions(actual_returns=actual, predicted_returns=predicted, p10=p10, p90=p90)
     assert metrics.interval_coverage_80 == pytest_approx(1 / 3)
+
+
+def test_purged_splits_never_train_on_a_label_that_reaches_into_the_test_window():
+    dates = pd.Series(pd.bdate_range("2020-01-01", periods=400))
+    horizon = 21
+    folds = walk_forward_splits(dates, n_folds=4, purge_sessions=horizon)
+    assert folds
+    position = {d: i for i, d in enumerate(dates)}
+    for fold in folds:
+        last_train = position[dates[fold.train_mask].max()]
+        first_test = position[dates[fold.test_mask].min()]
+        assert last_train + horizon < first_test
+
+
+def test_unpurged_splits_keep_their_old_boundaries():
+    dates = pd.Series(pd.bdate_range("2020-01-01", periods=400))
+    old = walk_forward_splits(dates, n_folds=4)
+    assert all(dates[f.train_mask].max() == f.train_end for f in old)

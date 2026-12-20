@@ -1,26 +1,228 @@
 [
- {"text": "Zen Technologies bags Rs 300 crore order from Ministry of Defence for anti-drone systems", "named": {"ZENTEC": 1}, "drivers": {}, "stale": false},
- {"text": "Sun Pharma receives USFDA warning letter for Halol plant", "named": {"SUNPHARMA": -1}, "drivers": {}, "stale": false},
- {"text": "OPEC+ agrees surprise output cut of 1 million barrels per day from January", "named": {}, "drivers": {"crude_oil": 1}, "stale": false},
- {"text": "Sensex drops 374 points in early trade, Nifty falls 144 points amid rising crude oil prices", "named": {}, "drivers": {}, "stale": true},
- {"text": "Markets Next Week: Will Dalal Street get a late Santa Claus rally? Crude oil, Nifty's 26,000 hurdle in focus", "named": {}, "drivers": {}, "stale": false},
- {"text": "Vedanta Aluminium shares down 33% in 2026: Can FTSE inclusion trigger $320 million buying?", "named": {"VEDL": 1}, "drivers": {}, "stale": false},
- {"text": "RBI cuts repo rate by 25 basis points to 5.25%, signals more easing", "named": {}, "drivers": {"interest_rates": -1}, "stale": false},
- {"text": "IMD forecasts above-normal monsoon for the second straight year", "named": {}, "drivers": {"monsoon": 1}, "stale": false},
- {"text": "Infosys Q3 net profit rises 11%, raises FY revenue guidance", "named": {"INFY": 1}, "drivers": {}, "stale": false},
- {"text": "Hindalco shares jump 4% in a strong market session", "named": {}, "drivers": {}, "stale": true},
- {"text": "Brent crude slumps 6% as Middle East ceasefire eases supply fears", "named": {}, "drivers": {"crude_oil": -1}, "stale": false},
- {"text": "Rupee slips to record low of 93.1 against the dollar on FPI outflows", "named": {}, "drivers": {"usd_inr": 1}, "stale": false},
- {"text": "Government raises railway capex allocation by 20% in interim budget", "named": {}, "drivers": {"govt_capex": 1}, "stale": false},
- {"text": "Asian Paints Q3 profit falls 18% as raw material costs bite", "named": {"ASIANPAINT": -1}, "drivers": {}, "stale": false},
- {"text": "LME copper hits two-year high on China stimulus hopes", "named": {}, "drivers": {"copper_aluminium": 1}, "stale": false},
- {"text": "Top 10 stocks to buy this week according to analysts", "named": {}, "drivers": {}, "stale": false},
- {"text": "Tata Steel board approves Rs 15,000 crore capacity expansion at Kalinganagar", "named": {"TATASTEEL": 1}, "drivers": {}, "stale": false},
- {"text": "SEBI orders probe into trading irregularities at a small broker", "named": {}, "drivers": {}, "stale": false},
- {"text": "Gold prices rise to fresh record as dollar weakens", "named": {}, "drivers": {"gold_price": 1}, "stale": false},
- {"text": "Coal India production up 8% in November", "named": {"COALINDIA": 1}, "drivers": {}, "stale": false},
- {"text": "HAL signs Rs 26,000 crore contract with defence ministry for 240 aero-engines", "named": {"HAL": 1}, "drivers": {}, "stale": false},
- {"text": "Nifty IT index falls 2% as US tech stocks slide overnight", "named": {}, "drivers": {}, "stale": true},
- {"text": "Natural gas prices jump 12% as winter demand surges in Europe", "named": {}, "drivers": {"natural_gas": 1}, "stale": false},
- {"text": "IndiGo cancels 200 flights after pilot shortage; DGCA seeks report", "named": {"INDIGO": -1}, "drivers": {}, "stale": false}
+ {
+  "text": "Zen Technologies bags Rs 300 crore order from Ministry of Defence for anti-drone systems",
+  "named": {
+   "ZENTEC": 1
+  },
+  "drivers": {},
+  "stale": false
+ },
+ {
+  "text": "Sun Pharma receives USFDA warning letter for Halol plant",
+  "named": {
+   "SUNPHARMA": -1
+  },
+  "drivers": {},
+  "stale": false
+ },
+ {
+  "text": "OPEC+ agrees surprise output cut of 1 million barrels per day from January",
+  "named": {},
+  "drivers": {
+   "crude_oil": 1
+  },
+  "stale": false
+ },
+ {
+  "text": "Sensex drops 374 points in early trade, Nifty falls 144 points amid rising crude oil prices",
+  "named": {},
+  "drivers": {},
+  "stale": true
+ },
+ {
+  "text": "Markets Next Week: Will Dalal Street get a late Santa Claus rally? Crude oil, Nifty's 26,000 hurdle in focus",
+  "named": {},
+  "drivers": {},
+  "stale": false
+ },
+ {
+  "text": "Vedanta Aluminium shares down 33% in 2026: Can FTSE inclusion trigger $320 million buying?",
+  "named": {
+   "VEDL": 1
+  },
+  "drivers": {},
+  "stale": false
+ },
+ {
+  "text": "RBI cuts repo rate by 25 basis points to 5.25%, signals more easing",
+  "named": {},
+  "drivers": {
+   "interest_rates": -1
+  },
+  "stale": false
+ },
+ {
+  "text": "IMD forecasts above-normal monsoon for the second straight year",
+  "named": {},
+  "drivers": {
+   "monsoon": 1
+  },
+  "stale": false
+ },
+ {
+  "text": "Infosys Q3 net profit rises 11%, raises FY revenue guidance",
+  "named": {
+   "INFY": 1
+  },
+  "drivers": {},
+  "stale": false
+ },
+ {
+  "text": "Hindalco shares jump 4% in a strong market session",
+  "named": {},
+  "drivers": {},
+  "stale": true
+ },
+ {
+  "text": "Brent crude slumps 6% as Middle East ceasefire eases supply fears",
+  "named": {},
+  "drivers": {
+   "crude_oil": -1
+  },
+  "stale": false
+ },
+ {
+  "text": "Rupee slips to record low of 93.1 against the dollar on FPI outflows",
+  "named": {},
+  "drivers": {
+   "usd_inr": 1
+  },
+  "stale": false
+ },
+ {
+  "text": "Government raises railway capex allocation by 20% in interim budget",
+  "named": {},
+  "drivers": {
+   "govt_capex": 1
+  },
+  "stale": false
+ },
+ {
+  "text": "Asian Paints Q3 profit falls 18% as raw material costs bite",
+  "named": {
+   "ASIANPAINT": -1
+  },
+  "drivers": {},
+  "stale": false
+ },
+ {
+  "text": "LME copper hits two-year high on China stimulus hopes",
+  "named": {},
+  "drivers": {
+   "copper_aluminium": 1
+  },
+  "stale": false
+ },
+ {
+  "text": "Top 10 stocks to buy this week according to analysts",
+  "named": {},
+  "drivers": {},
+  "stale": false
+ },
+ {
+  "text": "Tata Steel board approves Rs 15,000 crore capacity expansion at Kalinganagar",
+  "named": {
+   "TATASTEEL": 1
+  },
+  "drivers": {},
+  "stale": false
+ },
+ {
+  "text": "SEBI orders probe into trading irregularities at a small broker",
+  "named": {},
+  "drivers": {},
+  "stale": false
+ },
+ {
+  "text": "Gold prices rise to fresh record as dollar weakens",
+  "named": {},
+  "drivers": {
+   "gold_price": 1
+  },
+  "stale": false
+ },
+ {
+  "text": "Coal India production up 8% in November",
+  "named": {
+   "COALINDIA": 1
+  },
+  "drivers": {},
+  "stale": false
+ },
+ {
+  "text": "HAL signs Rs 26,000 crore contract with defence ministry for 240 aero-engines",
+  "named": {
+   "HAL": 1
+  },
+  "drivers": {},
+  "stale": false
+ },
+ {
+  "text": "Nifty IT index falls 2% as US tech stocks slide overnight",
+  "named": {},
+  "drivers": {},
+  "stale": true
+ },
+ {
+  "text": "Natural gas prices jump 12% as winter demand surges in Europe",
+  "named": {},
+  "drivers": {
+   "natural_gas": 1
+  },
+  "stale": false
+ },
+ {
+  "text": "IndiGo cancels 200 flights after pilot shortage; DGCA seeks report",
+  "named": {
+   "INDIGO": -1
+  },
+  "drivers": {},
+  "stale": false
+ },
+ {
+  "text": "Stocks to buy under ₹100: Central Bank of India, Bajaj Housing Finance, GMR Airports by Sumeet Bagadia",
+  "named": {},
+  "drivers": {},
+  "stale": false
+ },
+ {
+  "text": "Buy, Sell Or Hold: SAIL, Suzlon, HDFC Life, Tech Mahindra, MRF And Bharat Dynamics — Ask Profit",
+  "named": {},
+  "drivers": {},
+  "stale": false
+ },
+ {
+  "text": "Tech Mahindra beats Wipro market capitalisation, but which IT stock wins on returns? Check comparison",
+  "named": {},
+  "drivers": {},
+  "stale": false
+ },
+ {
+  "text": "Top 3 stocks to buy under ₹200: NOCIL, CESC by Mehul Kothari of Anand Rathi | Target, stop loss",
+  "named": {},
+  "drivers": {},
+  "stale": false
+ },
+ {
+  "text": "Should you buy Infosys shares after the results? Analysts explain",
+  "named": {},
+  "drivers": {},
+  "stale": false
+ },
+ {
+  "text": "Infosys wins $1.5 billion deal from a European bank, its largest this year",
+  "named": {
+   "INFY": 1
+  },
+  "drivers": {},
+  "stale": false
+ },
+ {
+  "text": "Vedanta board approves demerger into five listed companies",
+  "named": {
+   "VEDL": 1
+  },
+  "drivers": {},
+  "stale": false
+ }
 ]

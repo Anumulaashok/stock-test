@@ -27,19 +27,21 @@ PROMPT = """News item:
 
 Answer these about the item:
 1. stale: true if it only reports how markets or a share price already moved (a market wrap, "shares down 33% this year", "Sensex fell"), with no new fact that could move a price from now on.
-2. companies: Indian listed companies the item is directly about, with the effect of the new fact on each: "up", "down" or "none". Use the company's name as written. Skip companies only mentioned in passing.
-3. drivers: economic drivers whose price or level the item says changed or will change. Allowed keys: {drivers}. Direction "up" or "down" refers to the driver itself (crude price up, interest rates down, rupee weaker = usd_inr up). A share price is not a driver.
-4. confidence: 0 to 1, how clear the item is.
+2. opinion: true if the item is someone's view rather than a new fact: stock tips and "stocks to buy" lists, buy/sell/hold advice, analyst targets, reader questions, comparisons between companies, explainers and "should you buy" pieces.
+3. companies: Indian listed companies the item is directly about, with the effect of the new fact on each: "up", "down" or "none". Use the company's name as written. Skip companies only mentioned in passing.
+4. drivers: economic drivers whose price or level the item says changed or will change. Allowed keys: {drivers}. Direction "up" or "down" refers to the driver itself (crude price up, interest rates down, rupee weaker = usd_inr up). A share price is not a driver.
+5. confidence: 0 to 1, how clear the item is.
 
 Examples:
 "Vedanta shares down 33% this year: can index inclusion trigger buying?" -> {{"stale": false, "companies": [{{"name": "Vedanta", "effect": "up", "why": "possible index-inclusion buying"}}], "drivers": [], "confidence": 0.5}}  (a share price falling is not the aluminium price)
+"Stocks to buy under Rs 100: Central Bank of India, GMR Airports by an analyst" -> {{"stale": false, "opinion": true, "companies": [], "drivers": [], "confidence": 0.9}}  (a tip list, not news)
 "Sensex drops 374 points amid rising crude oil prices" -> {{"stale": true, "companies": [], "drivers": [], "confidence": 0.9}}  (a market wrap: the move already happened)
 "Markets next week: crude oil, Nifty 26,000 in focus" -> {{"stale": false, "companies": [], "drivers": [], "confidence": 0.8}}  (a preview names drivers but says nothing changed)
 "Sun Pharma receives USFDA warning letter for Halol plant" -> {{"stale": false, "companies": [{{"name": "Sun Pharma", "effect": "down", "why": "US sales from that plant at risk"}}], "drivers": [], "confidence": 0.9}}
 "OPEC+ agrees surprise output cut" -> {{"stale": false, "companies": [], "drivers": [{{"driver": "crude_oil", "direction": "up"}}], "confidence": 0.9}}
 
 JSON shape:
-{{"stale": false, "companies": [{{"name": "...", "effect": "up", "why": "short reason"}}], "drivers": [{{"driver": "crude_oil", "direction": "up"}}], "confidence": 0.8}}
+{{"stale": false, "opinion": false, "companies": [{{"name": "...", "effect": "up", "why": "short reason"}}], "drivers": [{{"driver": "crude_oil", "direction": "up"}}], "confidence": 0.8}}
 """
 
 
@@ -49,6 +51,7 @@ class Reading:
     named: dict[str, int]
     drivers: list[DriverMove]
     confidence: float
+    opinion: bool = False  # a tip, recommendation, comparison or explainer: no new fact
 
 
 def json_object(raw: str) -> dict:
@@ -76,7 +79,7 @@ def combine(model: "Reading | None", rules: "Reading") -> "Reading":
     named, and either reader otherwise; the model decides staleness."""
     if model is None:
         return rules
-    if model.stale:
+    if model.stale or model.opinion or rules.opinion:
         # a commodity or currency moving is itself the news even when it
         # already happened; only company and market moves go stale
         return Reading(True, {}, [d for d in rules.drivers if d.driver in COMMODITY_DRIVERS], model.confidence)
@@ -124,4 +127,4 @@ class NewsReader:
             confidence = max(0.0, min(1.0, float(data.get("confidence", 0.5))))
         except (TypeError, ValueError):
             confidence = 0.5
-        return Reading(bool(data.get("stale")), named, drivers, confidence)
+        return Reading(bool(data.get("stale")), named, drivers, confidence, bool(data.get("opinion")))

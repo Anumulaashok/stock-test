@@ -17,7 +17,7 @@ from app.db.models import HoldingRow, ImpactSignalRow, NewsItemRow, PortfolioRow
 from app.newsdesk.feeds import FeedItem, filing_symbol, parse_feed
 from app.newsdesk.graph import members, propagate
 from app.newsdesk.reader import NewsReader, Reading, combine
-from app.newsdesk.rules import _DRIVER_WORDS, company_polarity, driver_moves
+from app.newsdesk.rules import _DRIVER_WORDS, company_polarity, driver_moves, is_opinion
 from app.newsdesk.universe import Mentions, Stock, parse_index_csv
 
 logger = logging.getLogger(__name__)
@@ -45,6 +45,8 @@ def rules_reading(item: FeedItem, kind: str, stocks: list[Stock], mentions: Ment
     sym = filing_symbol(item.link) if kind == SourceKind.FILINGS.value else None
     if sym and sym in {s.symbol for s in stocks}:
         named.add(sym)
+    if is_opinion(text):
+        return Reading(False, {}, [], 0.5, opinion=True)
     polarity = company_polarity(text)
     return Reading(False, {s: polarity for s in named} if polarity else {}, driver_moves(text), 0.5)
 

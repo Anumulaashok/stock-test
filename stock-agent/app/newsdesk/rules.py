@@ -73,6 +73,14 @@ def driver_moves(text: str) -> list[DriverMove]:
     return moves
 
 
+_OPINION = r"(stocks? to buy|buy,? sell or hold|top \d+ stocks|stock picks?|stocks? to watch|technical picks?|should you (buy|sell)|target price|stop loss|check comparison|ask profit|multibagger|which (stock|share) (wins|to buy))"
+
+
+def is_opinion(text: str) -> bool:
+    """Tips, recommendation lists and comparisons carry views, not new facts."""
+    return bool(re.search(_OPINION, text, re.I))
+
+
 def company_polarity(text: str) -> int:
     pos = bool(re.search(_POSITIVE, text, re.I))
     neg = bool(re.search(_NEGATIVE, text, re.I))

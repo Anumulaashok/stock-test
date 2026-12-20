@@ -11,12 +11,12 @@ from pathlib import Path
 
 from app.llm.local_provider import LocalLLMProvider
 from app.newsdesk.reader import NewsReader, Reading, combine
-from app.newsdesk.rules import company_polarity, driver_moves
+from app.newsdesk.rules import company_polarity, driver_moves, is_opinion
 from app.newsdesk.universe import Mentions, Stock
 
 NAMES = {"ZENTEC": "Zen Technologies Ltd.", "SUNPHARMA": "Sun Pharmaceutical Industries Ltd.", "VEDL": "Vedanta Ltd.", "INFY": "Infosys Ltd.",
          "HINDALCO": "Hindalco Industries Ltd.", "ASIANPAINT": "Asian Paints Ltd.", "TATASTEEL": "Tata Steel Ltd.", "COALINDIA": "Coal India Ltd.",
-         "HAL": "Hindustan Aeronautics Ltd.", "INDIGO": "InterGlobe Aviation Ltd.", "ONGC": "Oil & Natural Gas Corporation Ltd."}
+         "HAL": "Hindustan Aeronautics Ltd.", "WIPRO": "Wipro Ltd.", "TECHM": "Tech Mahindra Ltd.", "SAIL": "Steel Authority of India Ltd.", "MRF": "MRF Ltd.", "CESC": "CESC Ltd.", "GMRAIRPORT": "GMR Airports Ltd.", "INDIGO": "InterGlobe Aviation Ltd.", "ONGC": "Oil & Natural Gas Corporation Ltd."}
 STOCKS = [Stock(s, n, "x", None, "eval") for s, n in NAMES.items()]
 
 
@@ -25,6 +25,8 @@ def expected(case):
 
 
 def rules(case, m):
+    if is_opinion(case["text"]):
+        return set()
     p = company_polarity(case["text"])
     named = {(s, p) for s in m.find(case["text"])} if p else set()
     return named | {(d.driver, d.direction) for d in driver_moves(case["text"])}
@@ -43,7 +45,7 @@ async def main(model):
         seconds.append(time.monotonic() - t)
         got_model = set() if r is None or r.stale else {*r.named.items(), *((d.driver, d.direction) for d in r.drivers)}
         p = company_polarity(c["text"])
-        rr = Reading(False, {s: p for s in m.find(c["text"])} if p else {}, driver_moves(c["text"]), 0.5)
+        rr = Reading(False, {}, [], 0.5, opinion=True) if is_opinion(c["text"]) else Reading(False, {s: p for s in m.find(c["text"])} if p else {}, driver_moves(c["text"]), 0.5)
         cr = combine(r, rr)
         got_combined = {*cr.named.items(), *((d.driver, d.direction) for d in cr.drivers)}
         for name, got in (("rules", rules(c, m)), ("model", got_model), ("combined", got_combined)):

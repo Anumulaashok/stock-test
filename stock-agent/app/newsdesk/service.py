@@ -130,7 +130,7 @@ class NewsDeskService:
                     reading = None
                     if self._reader and worth_reading(item, kind.value, mentions):
                         model = await self._reader.read(f"{item.title}. {item.summary}", mentions)
-                        reading = combine(model, rules_reading(item, kind.value, stocks, mentions)) if model else None
+                        reading = combine(model, rules_reading(item, kind.value, stocks, mentions), item.title) if model else None
                     db.add(NewsItemRow(id=item.id, source_id=f.source.id, kind=kind.value, title=item.title, summary=item.summary or None,
                                        link=item.link, published_at=item.published_at, fetched_at=now, analysed_at=self._now(),
                                        analysed_by="llm" if reading else "rules", stale=bool(reading and reading.stale)))

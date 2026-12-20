@@ -53,6 +53,9 @@ def driver_moves(text: str) -> list[DriverMove]:
     moves = []
     for driver, words in _DRIVER_WORDS.items():
         m = re.search(words, text, re.I)
+        # "Vedanta Aluminium shares" is a company's share price, not the metal's
+        if m and re.match(r"[\w\s]{0,12}\b(shares?|stocks?|ltd|limited)\b", text[m.end():], re.I):
+            m = None
         if m:
             d = _direction_near(text, m.start(), m.end())
             # "rate cut" names its own direction
@@ -73,7 +76,7 @@ def driver_moves(text: str) -> list[DriverMove]:
     return moves
 
 
-_OPINION = r"(stocks? to buy|buy,? sell or hold|top \d+ stocks|stock picks?|stocks? to watch|technical picks?|should you (buy|sell)|target price|stop loss|check comparison|ask profit|multibagger|which (stock|share) (wins|to buy))"
+_OPINION = r"(stocks? to buy|buy,? sell or hold|top \d+ stocks|stock picks?|stocks? to watch|technical picks?|should you (buy|sell)|target price|stop loss|check comparison|ask profit|multibagger|which (stock|share) (wins|to buy)|next week|in focus|things to watch|key factors|what to expect|market outlook|record date|upcoming dividend|ex-dividend|ex-date)"
 
 
 def is_opinion(text: str) -> bool:

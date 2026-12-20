@@ -67,10 +67,12 @@ def json_object(raw: str) -> dict:
     return data
 
 
+_LEAD_WORDS = {"crude_oil": ("crude", "brent", "oil", "opec"), "natural_gas": ("gas",), "usd_inr": ("rupee", "dollar"), "steel_price": ("steel",),
+               "coal_price": ("coal",), "gold_price": ("gold",), "copper_aluminium": ("copper", "aluminium", "aluminum", "lme")}
 COMMODITY_DRIVERS = {"crude_oil", "natural_gas", "usd_inr", "steel_price", "coal_price", "gold_price", "copper_aluminium"}
 
 
-def combine(model: "Reading | None", rules: "Reading") -> "Reading":
+def combine(model: "Reading | None", rules: "Reading", title: str = "") -> "Reading":
     """Measured on tests/fixtures/news_eval.json: the model finds more but
     turns one company's news into a market-wide move (HAL's own order
     becoming "defence orders up" for every defence stock), and misses
@@ -82,7 +84,11 @@ def combine(model: "Reading | None", rules: "Reading") -> "Reading":
     if model.stale or model.opinion or rules.opinion:
         # a commodity or currency moving is itself the news even when it
         # already happened; only company and market moves go stale
-        return Reading(True, {}, [d for d in rules.drivers if d.driver in COMMODITY_DRIVERS], model.confidence)
+        # ...but only when the commodity is what the headline is about, not a passing
+        # "amid higher crude" in a market wrap or preview
+        head = title[:40].lower()
+        lead = [d for d in rules.drivers if d.driver in COMMODITY_DRIVERS and any(w in head for w in _LEAD_WORDS[d.driver])]
+        return Reading(True, {}, lead if not rules.opinion else [], model.confidence)
     named = {**rules.named, **model.named}
     rule_moves = {(d.driver, d.direction) for d in rules.drivers}
     if named:

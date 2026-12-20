@@ -46,7 +46,7 @@ async def main(model):
         got_model = set() if r is None or r.stale else {*r.named.items(), *((d.driver, d.direction) for d in r.drivers)}
         p = company_polarity(c["text"])
         rr = Reading(False, {}, [], 0.5, opinion=True) if is_opinion(c["text"]) else Reading(False, {s: p for s in m.find(c["text"])} if p else {}, driver_moves(c["text"]), 0.5)
-        cr = combine(r, rr)
+        cr = combine(r, rr, c["text"])
         got_combined = {*cr.named.items(), *((d.driver, d.direction) for d in cr.drivers)}
         for name, got in (("rules", rules(c, m)), ("model", got_model), ("combined", got_combined)):
             t4 = tally[name]

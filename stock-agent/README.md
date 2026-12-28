@@ -350,3 +350,13 @@ or neural-network price prediction, forecast averaging into a single
 multiple data (no data source exists for it, so target multiples are
 never guessed), automatic target-price consensus, and historical
 backtesting of the forecasting methods against realized outcomes.
+
+## Pick up here
+_Written 28 December 2026. Branch states are from that day._
+
+- **Where it stands:** all recent work is on `feature/edge-agents`, 12 commits ahead of `main`: the news reader, buy-timing signals with a track record, the practice account, the monthly ranking study, the trust and guard checks, and the orchestrator that runs them. `docs/agents.md` explains how they work together. Nothing places an order.
+- **What the research says:** one-week price setups showed no reliable edge after costs (`docs/research/2026-12-20-one-week-setups.md`).
+- **Not checked:** the last commit was saved as unfinished work; the full test suite was not run that day.
+- **Next:** run the tests, let the practice account collect more weeks, then merge into `main`.
+- **Older branches:** `feature/universe-nightly-screener` (4 commits) and `feature/ml-strategy-backtest` (3 commits), both only ahead of `main`, never merged. Check whether `feature/edge-agents` already replaces them.
+- **Other notes:** `BACKLOG.md`, `BLOCKED.md`, `DECISIONS.md` and `PROGRESS.md`.

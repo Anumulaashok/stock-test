@@ -640,6 +640,37 @@ class SignalCallRow(Base):
     close_at_horizon: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
 
 
+class ModelPickRow(Base):
+    """One share in one of the ranking model's monthly lists."""
+
+    __tablename__ = "model_picks"
+
+    as_of: Mapped[date_type] = mapped_column(Date, primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(32), primary_key=True)
+    model: Mapped[str] = mapped_column(String(32), nullable=False)
+    rank: Mapped[int] = mapped_column(Integer, nullable=False)
+    price: Mapped[Decimal] = mapped_column(Numeric(20, 6), nullable=False)  # close on as_of
+
+
+class PracticeTradeRow(Base):
+    """One trade in the pretend Rs 2,000 account that follows the ranking model."""
+
+    __tablename__ = "practice_trades"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_id)
+    symbol: Mapped[str] = mapped_column(String(32), nullable=False)
+    list_date: Mapped[date_type] = mapped_column(Date, nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    buy_price: Mapped[Decimal] = mapped_column(Numeric(20, 6), nullable=False)
+    buy_fees: Mapped[Decimal] = mapped_column(Numeric(20, 6), nullable=False)
+    bought_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    nifty_bought: Mapped[Decimal] = mapped_column(Numeric(20, 6), nullable=False)
+    sell_price: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
+    sell_fees: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
+    sold_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    nifty_sold: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
+
+
 class PaperTradeRow(Base):
     """A practice trade at a real price. No money moves."""
 

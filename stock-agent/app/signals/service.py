@@ -26,6 +26,7 @@ from app.edge.costs import round_trip_cost
 from app.edge.labels import Barrier, first_barrier
 from app.edge.prices import BENCHMARK, PriceFeed
 from app.edge.ranges import conformal_multiplier, ewma_volatility, price_range
+from app.signals.trust import chance_of_profit, earned
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,9 @@ FRESH = timedelta(hours=18)
 MIN_STRENGTH = 0.45
 COST = round_trip_cost(brokerage_per_side=0.0005)
 NORMAL_80 = 1.2816
+IST = timedelta(hours=5, minutes=30)
+# NSE stops most shares at 20% a day; a bigger gap between two price sources is a split or bonus
+SPLIT_GAP = 0.3
 
 
 class SignalError(Exception):
@@ -45,6 +49,31 @@ class SignalError(Exception):
 def _utc(dt: datetime | None) -> datetime | None:
     """SQLite returns stored times without their zone; they were UTC."""
     return dt if dt is None or dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _in_session(dt: datetime) -> bool:
+    t = _utc(dt) + IST
+    return t.weekday() < 5 and 555 <= t.hour * 60 + t.minute <= 930
+
+
+def countable(rows: list[SignalCallRow]) -> list[SignalCallRow]:
+    """Calls that could have been traded once: made while the market was open, not a repeat of a call on the same
+    share still running, and not settled across a split."""
+    out: list[SignalCallRow] = []
+    until: dict[tuple[str, str], datetime] = {}
+    for r in sorted(rows, key=lambda r: _utc(r.created_at)):
+        made, key = _utc(r.created_at), (r.symbol, r.source)
+        if r.status == "void" or not _in_session(made) or made < until.get(key, made):
+            continue
+        if r.exit_return is not None and abs(float(r.exit_return)) > SPLIT_GAP:
+            continue
+        until[key] = made + timedelta(days=7)
+        out.append(r)
+    return out
+
+
+def _results(rows: list[SignalCallRow]) -> list[tuple]:
+    return [(r.created_at.date(), float(r.excess_return) - COST) for r in rows if r.excess_return is not None]
 
 
 def _d(x: float | None, places: int = 6) -> Decimal | None:
@@ -63,6 +92,8 @@ class Scorecard:
     avg_days_to_target: float | None
     avg_minutes_to_call: float | None
     avg_move_before_call: float | None
+    chance_of_profit: float | None = None
+    trusted: bool = False
 
 
 class SignalService:
@@ -83,7 +114,7 @@ class SignalService:
         yet calibrated."""
         rows = (await db.scalars(select(SignalCallRow).where(SignalCallRow.close_at_horizon.is_not(None)))).all()
         scores = []
-        for r in rows:
+        for r in countable(rows):
             # the call's own volatility band, recovered from its target
             band = float(r.target_pct) / TARGET_VOLS
             if band > 0:
@@ -97,22 +128,34 @@ class SignalService:
 
     async def make_calls(self, db: AsyncSession) -> list[SignalCallRow]:
         now = self._now()
+        if not _in_session(now) or not await self._prices.trading_now():
+            return []
+        bench = await self._prices.daily_closes([BENCHMARK], now - timedelta(days=15))
+        days = [d.date() for d in bench[BENCHMARK].dropna().index if d.date() < (now + IST).date()] if BENCHMARK in bench else []
+        # news from after the last close is still new when the market opens, over weekends and holidays too
+        since = datetime(days[-1].year, days[-1].month, days[-1].day, 10, 0, tzinfo=timezone.utc) if days else now - FRESH
         recent = (await db.execute(
             select(ImpactSignalRow, NewsItemRow).join(NewsItemRow, NewsItemRow.id == ImpactSignalRow.news_id)
-            .where(ImpactSignalRow.detected_at >= now - FRESH, ImpactSignalRow.lag_days == 0, ImpactSignalRow.strength >= MIN_STRENGTH)
+            .where(ImpactSignalRow.detected_at >= since, ImpactSignalRow.lag_days == 0, ImpactSignalRow.strength >= MIN_STRENGTH)
             .order_by(ImpactSignalRow.strength.desc())
         )).all()
         today = now.date()
         already = set((await db.scalars(select(SignalCallRow.symbol).where(SignalCallRow.created_at >= datetime(today.year, today.month, today.day, tzinfo=timezone.utc)))).all())
+        past = list((await db.scalars(select(SignalCallRow))).all())
+        already |= {r.symbol for r in past if r.status == "open"}
+        used = {(r.news_id, r.symbol) for r in past}
+        good = countable(past)
+        trusted = {s for s in {r.source for r in good} if earned(_results([r for r in good if r.source == s]))}
         held = await self._held(db)
         multiplier, calibrated = await self._multiplier(db)
         made = []
         for impact, news in recent:
             published = _utc(news.published_at or news.fetched_at)
-            if now - published > FRESH or news.stale or impact.symbol in already:
+            if published < since or news.stale or impact.symbol in already or (news.id, impact.symbol) in used:
                 continue
             if impact.direction > 0:
-                action, source = "BUY", "news-direct" if impact.hops == 0 else "news-knock-on"
+                source = "news-direct" if impact.hops == 0 else "news-knock-on"
+                action = "BUY" if source in trusted else "WATCH"
             elif impact.symbol in held:
                 action, source = "SELL", "holding-alert"
             else:
@@ -153,8 +196,17 @@ class SignalService:
                 continue
             series = closes[c.symbol].dropna()
             after = series[series.index.date > c.created_at.date()]
+            if bench is not None:
+                made_on, traded = (_utc(c.created_at) + IST).date(), {d.date() for d in bench.dropna().index}
+                if traded and made_on < max(traded) and made_on not in traded:
+                    c.status = "void"  # a holiday: nobody could have bought
+                    continue
+            on_day = series[series.index.date <= (_utc(c.created_at) + IST).date()]
+            if len(on_day) and abs(float(on_day.iloc[-1]) / float(c.entry_price) - 1) > SPLIT_GAP:
+                c.status = "void"
+                continue
             path = np.concatenate([[float(c.entry_price)], after.to_numpy()])
-            sign = 1 if c.action == "BUY" else -1
+            sign = -1 if c.action == "SELL" else 1
             # a sell call wins when the price falls, so score it on the mirrored path
             judged = path if sign > 0 else float(c.entry_price) ** 2 / path
             out = first_barrier(judged, target_pct=float(c.target_pct), stop_pct=float(c.stop_pct), max_sessions=c.max_sessions)
@@ -181,20 +233,20 @@ class SignalService:
         return list((await db.scalars(select(SignalCallRow).where(SignalCallRow.created_at >= self._now() - timedelta(days=days)).order_by(SignalCallRow.created_at.desc()))).all())
 
     async def scorecard(self, db: AsyncSession) -> list[Scorecard]:
-        rows = (await db.scalars(select(SignalCallRow))).all()
+        rows = countable(list((await db.scalars(select(SignalCallRow))).all()))
         cards = []
         for source in sorted({r.source for r in rows}):
             group = [r for r in rows if r.source == source]
             closed = [r for r in group if r.status != "open"]
             mean = lambda xs: float(np.mean(xs)) if xs else None
             speed = [(_utc(r.created_at) - _utc(r.news_published_at)).total_seconds() / 60 for r in group if r.news_published_at]
-            moved = [(1 if r.action == "BUY" else -1) * (float(r.entry_price) / float(r.price_at_news) - 1) for r in group if r.price_at_news]
+            moved = [(-1 if r.action == "SELL" else 1) * (float(r.entry_price) / float(r.price_at_news) - 1) for r in group if r.price_at_news]
             cards.append(Scorecard(
                 source, len(group), len(closed),
                 mean([r.status == "target" for r in closed]), mean([r.status == "stop" for r in closed]),
                 mean([float(r.exit_return) - COST for r in closed if r.exit_return is not None]),
                 mean([float(r.excess_return) > 0 for r in closed if r.excess_return is not None]),
                 mean([r.sessions_held for r in closed if r.status == "target"]),
-                mean(speed), mean(moved),
+                mean(speed), mean(moved), chance_of_profit(_results(closed))[0], earned(_results(closed)),
             ))
         return cards

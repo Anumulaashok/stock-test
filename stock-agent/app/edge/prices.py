@@ -24,6 +24,7 @@ class PriceFeed(Protocol):
     async def daily_closes(self, symbols: list[str], start: datetime) -> pd.DataFrame: ...
     async def last_price(self, symbol: str) -> float | None: ...
     async def price_at(self, symbol: str, when: datetime) -> float | None: ...
+    async def trading_now(self) -> bool: ...
 
 
 class YFinancePrices:
@@ -59,6 +60,11 @@ class YFinancePrices:
     async def last_price(self, symbol: str) -> float | None:
         s = await self._intraday(symbol, "5d", "1m")
         return float(s.iloc[-1]) if len(s) else None
+
+    async def trading_now(self) -> bool:
+        """NIFTY has traded in the last 20 minutes: true only in a real session, so holidays need no calendar."""
+        s = await self._intraday(BENCHMARK, "1d", "1m")
+        return bool(len(s)) and datetime.now(timezone.utc) - s.index[-1].tz_convert("UTC") <= timedelta(minutes=20)
 
     async def price_at(self, symbol: str, when: datetime) -> float | None:
         """The last traded price at or before `when`. Minute bars exist

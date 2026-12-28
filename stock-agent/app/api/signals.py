@@ -10,9 +10,13 @@ from app.auth.dependencies import get_current_user
 from app.db.base import get_db
 from app.db.models import NewsItemRow, SignalCallRow, SourceHealthRow, UserRow
 from app.edge.prices import PriceFeed, YFinancePrices
-from app.models.signals import ImpactEntry, NewsImpact, PaperBuyRequest, PaperPosition, ScorecardRow, SignalCall, SourceHealth
+from app import orchestrator
+from app.models.signals import AgentHealth, ModelPicks, PracticeAccount, UrgentAlert, ImpactEntry, NewsImpact, PaperBuyRequest, PaperPosition, ScorecardRow, SignalCall, SourceHealth
 from app.newsdesk.service import NewsDeskService
+from app.quant.live import latest
+from app.signals.guard import urgent
 from app.signals.paper import PaperTradeError, PaperTradingService, Position
+from app.signals.practice import account
 from app.signals.service import SignalService, _utc
 
 router = APIRouter(prefix="/api/v1", tags=["agents"])
@@ -24,7 +28,7 @@ def get_price_feed() -> PriceFeed:
 
 def _call(c: SignalCallRow, news: NewsItemRow | None) -> SignalCall:
     entry = float(c.entry_price)
-    sign = 1 if c.action == "BUY" else -1
+    sign = -1 if c.action == "SELL" else 1
     minutes = (_utc(c.created_at) - _utc(c.news_published_at)).total_seconds() / 60 if c.news_published_at else None
     return SignalCall(
         id=c.id, symbol=c.symbol, action=c.action, source=c.source, reason=c.reason, created_at=c.created_at, entry_price=entry,
@@ -48,6 +52,26 @@ async def list_signals(days: int = Query(7, ge=1, le=90), db: AsyncSession = Dep
 @router.get("/signals/scorecard", response_model=list[ScorecardRow])
 async def scorecard(db: AsyncSession = Depends(get_db), feed: PriceFeed = Depends(get_price_feed), user: UserRow = Depends(get_current_user)) -> list[ScorecardRow]:
     return [ScorecardRow(**card.__dict__) for card in await SignalService(feed).scorecard(db)]
+
+
+@router.get("/signals/urgent", response_model=list[UrgentAlert])
+async def urgent_alerts(db: AsyncSession = Depends(get_db), feed: PriceFeed = Depends(get_price_feed), user: UserRow = Depends(get_current_user)) -> list[UrgentAlert]:
+    return [UrgentAlert(**u.__dict__) for u in await urgent(db, feed, user.id)]
+
+
+@router.get("/signals/picks", response_model=ModelPicks | None)
+async def model_picks(db: AsyncSession = Depends(get_db), feed: PriceFeed = Depends(get_price_feed), user: UserRow = Depends(get_current_user)) -> ModelPicks | None:
+    return await latest(db, feed)
+
+
+@router.get("/practice", response_model=PracticeAccount)
+async def practice_account(db: AsyncSession = Depends(get_db), feed: PriceFeed = Depends(get_price_feed), user: UserRow = Depends(get_current_user)) -> PracticeAccount:
+    return await account(db, feed)
+
+
+@router.get("/agents", response_model=list[AgentHealth])
+async def agents(user: UserRow = Depends(get_current_user)) -> list[AgentHealth]:
+    return [AgentHealth(**h.__dict__) for h in orchestrator.current.health.values()] if orchestrator.current else []
 
 
 def _group(rows) -> list[NewsImpact]:
